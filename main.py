@@ -15,10 +15,20 @@ SHOT_SPEED = 600
 SHOT_R = 5
 SHOT_TIME = 0.2         # 每隔多少秒发射一次
 
-ENEMY_SPEED = 120
-ENEMY_R = 18
+FIGHTER_SPEED = 200     # 小飞机
+FIGHTER_R = 18
+GUNSHIP_SPEED = 60      # 大飞机
+GUNSHIP_R = 30
+GUNSHIP_HP = 4
 BULLET_SPEED = 160
 BULLET_R = 6
+METEOR_SPEED = 220      # 陨石
+
+# 图形的顶点，相对于中心的坐标
+PLAYER_SHAPE = [(0, -28), (7, -8), (25, 14), (25, 20), (7, 18), (0, 26), (-7, 18), (-25, 20), (-25, 14), (-7, -8)]
+FIGHTER_SHAPE = [(0, 18), (-6, 6), (-18, -10), (-18, -16), (-4, -8), (-4, -18),
+                 (4, -18), (4, -8), (18, -16), (18, -10), (6, 6)]
+GUNSHIP_SHAPE = [(0, 26), (-34, 4), (-36, -16), (-12, -24), (12, -24), (36, -16), (34, 4)]
 
 # (按下左键, 按下右键) -> 移动方向
 DIRECTION = {
@@ -31,7 +41,12 @@ player = {"x": WIDTH / 2, "y": HEIGHT - 110, "r": PLAYER_R, "cd": 0}
 shots = []          # 玩家子弹
 enemies = []        # 敌机
 bullets = []        # 敌机子弹
-timer = {"enemy": 1}
+meteors = []        # 陨石
+timers = [
+    {"kind": "fighter", "time": 1},
+    {"kind": "gunship", "time": 3},
+    {"kind": "meteor", "time": 6},
+]
 
 
 def hit(a, b):
@@ -61,12 +76,40 @@ def player_fire(dt):
         shots.append({"x": player["x"], "y": player["y"] - 28, "vx": 0, "vy": -SHOT_SPEED, "r": SHOT_R})
 
 
+def spawn_fighter():
+    enemies.append({"kind": "fighter", "x": random.randint(30, WIDTH - 30), "y": -30, "vx": 0, "vy": FIGHTER_SPEED,
+                    "r": FIGHTER_R, "hp": 1, "cd": 0.5})
+
+
+def spawn_gunship():
+    enemies.append({"kind": "gunship", "x": random.randint(50, WIDTH - 50), "y": -40, "vx": 0, "vy": GUNSHIP_SPEED,
+                    "r": GUNSHIP_R, "hp": GUNSHIP_HP, "cd": 1})
+
+
+def spawn_meteor():
+    r = random.randint(20, 34)
+    # 随机的不规则形状
+    shape = []
+    for i in range(11):
+        a = math.pi * 2 * i / 11
+        k = r * random.uniform(0.8, 1)
+        shape.append((math.cos(a) * k, math.sin(a) * k))
+    meteors.append({"x": random.randint(r, WIDTH - r), "y": -50, "vx": 0, "vy": METEOR_SPEED, "r": r, "shape": shape})
+
+
 def spawn(dt):
-    timer["enemy"] -= dt
-    if timer["enemy"] <= 0:
-        timer["enemy"] = random.uniform(0.7, 1.4)
-        enemies.append({"x": random.randint(30, WIDTH - 30), "y": -30, "vx": 0, "vy": ENEMY_SPEED,
-                        "r": ENEMY_R, "cd": 0.5})
+    for t in timers:
+        t["time"] -= dt
+        if t["time"] <= 0:
+            if t["kind"] == "fighter":
+                t["time"] = random.uniform(0.7, 1.4)
+                spawn_fighter()
+            elif t["kind"] == "gunship":
+                t["time"] = random.uniform(4, 6)
+                spawn_gunship()
+            else:
+                t["time"] = random.uniform(2, 3)
+                spawn_meteor()
 
 
 def enemy_fire(dt):
@@ -74,18 +117,29 @@ def enemy_fire(dt):
         e["cd"] -= dt
         if e["cd"] <= 0:
             e["cd"] = 2
-            # 朝玩家发射
+            # 朝玩家发射，大飞机一次三发
             a = math.atan2(player["y"] - e["y"], player["x"] - e["x"])
-            bullets.append({"x": e["x"], "y": e["y"], "vx": math.cos(a) * BULLET_SPEED,
-                            "vy": math.sin(a) * BULLET_SPEED, "r": BULLET_R})
+            if e["kind"] == "gunship":
+                angles = [a - 0.3, a, a + 0.3]
+            else:
+                angles = [a]
+            for a in angles:
+                bullets.append({"x": e["x"], "y": e["y"], "vx": math.cos(a) * BULLET_SPEED,
+                                "vy": math.sin(a) * BULLET_SPEED, "r": BULLET_R})
 
 
 def collide():
     for s in shots[:]:
+        # 陨石打不坏，会挡住子弹
+        if any(hit(s, m) for m in meteors):
+            shots.remove(s)
+            continue
         for e in enemies[:]:
             if hit(s, e):
                 shots.remove(s)
-                enemies.remove(e)
+                e["hp"] -= 1
+                if e["hp"] <= 0:
+                    enemies.remove(e)
                 break
     for b in bullets[:]:
         if hit(b, player):
@@ -99,13 +153,23 @@ def update(dt, keys):
     move(shots, dt)
     move(enemies, dt)
     move(bullets, dt)
+    move(meteors, dt)
     enemy_fire(dt)
     collide()
 
 
+def draw_shape(screen, shape, x, y):
+    pygame.draw.polygon(screen, WHITE, [(x + px, y + py) for px, py in shape], 2)
+
+
 def draw(screen):
     screen.fill(BLACK)
-    for t in shots + enemies + bullets + [player]:
+    for m in meteors:
+        draw_shape(screen, m["shape"], m["x"], m["y"])
+    for e in enemies:
+        draw_shape(screen, GUNSHIP_SHAPE if e["kind"] == "gunship" else FIGHTER_SHAPE, e["x"], e["y"])
+    draw_shape(screen, PLAYER_SHAPE, player["x"], player["y"])
+    for t in shots + bullets:
         pygame.draw.circle(screen, WHITE, (t["x"], t["y"]), t["r"], 2)
 
 
