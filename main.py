@@ -1,5 +1,7 @@
 # 无限雷霆
+import json
 import math
+import os
 import random
 
 import pygame
@@ -8,20 +10,26 @@ WIDTH = 480
 HEIGHT = 720
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
+MAX_DT = 1 / 30         # 一帧最长时间，防止卡顿后物体瞬移
+FONT = r"C:\Windows\Fonts\msyh.ttc"
+SCORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "highscore.json")
 
 PLAYER_SPEED = 300
-PLAYER_R = 24
+PLAYER_W = 24           # 机身宽度的一半
+PLAYER_R = 12           # 判定圈，比图形小
+MAX_LIVES = 3
 SHOT_SPEED = 600
 SHOT_R = 5
 SHOT_TIME = 0.2         # 每隔多少秒发射一次
 
 FIGHTER_SPEED = 200     # 小飞机
-FIGHTER_R = 18
+FIGHTER_R = 15
 GUNSHIP_SPEED = 60      # 大飞机
-GUNSHIP_R = 30
+GUNSHIP_R = 27
 GUNSHIP_HP = 4
 BULLET_SPEED = 160
 BULLET_R = 6
+BULLET_HIT_R = 4        # 子弹的判定圈，比图形小
 METEOR_SPEED = 220      # 陨石
 
 # 图形的顶点，相对于中心的坐标
@@ -30,23 +38,45 @@ FIGHTER_SHAPE = [(0, 18), (-6, 6), (-18, -10), (-18, -16), (-4, -8), (-4, -18),
                  (4, -18), (4, -8), (18, -16), (18, -10), (6, 6)]
 GUNSHIP_SHAPE = [(0, 26), (-34, 4), (-36, -16), (-12, -24), (12, -24), (36, -16), (34, 4)]
 
-# (按下左键, 按下右键) -> 移动方向
-DIRECTION = {
-    (False, False): 0,
-    (True, False): -1,
-    (False, True): 1,
-}
-
-player = {"x": WIDTH / 2, "y": HEIGHT - 110, "r": PLAYER_R, "cd": 0}
+player = {"x": WIDTH / 2, "y": HEIGHT - 110, "r": PLAYER_R, "cd": 0, "lives": MAX_LIVES}
 shots = []          # 玩家子弹
 enemies = []        # 敌机
 bullets = []        # 敌机子弹
 meteors = []        # 陨石
-timers = [
-    {"kind": "fighter", "time": 1},
-    {"kind": "gunship", "time": 3},
-    {"kind": "meteor", "time": 6},
-]
+timers = []         # 敌机和陨石的出现时间
+fonts = {}
+game = {"distance": 0, "bonus": 0, "best": 0, "over": False}
+
+
+def score():
+    return int(game["distance"]) + game["bonus"]
+
+
+def load_best():
+    try:
+        with open(SCORE_FILE, encoding="utf-8") as f:
+            game["best"] = json.load(f)["best"]
+    except (OSError, ValueError, KeyError):
+        game["best"] = 0
+
+
+def save_best():
+    if score() > game["best"]:
+        game["best"] = score()
+        with open(SCORE_FILE, "w", encoding="utf-8") as f:
+            json.dump({"best": game["best"]}, f)
+
+
+def start():
+    """开始新的一局"""
+    player["x"] = WIDTH / 2
+    player["lives"] = MAX_LIVES
+    game["distance"] = 0
+    game["bonus"] = 0
+    game["over"] = False
+    timers.append({"kind": "fighter", "time": 1})
+    timers.append({"kind": "gunship", "time": 3})
+    timers.append({"kind": "meteor", "time": 6})
 
 
 def hit(a, b):
@@ -64,9 +94,10 @@ def move(things, dt):
 
 
 def move_player(dt, keys):
-    dx = DIRECTION[(keys[pygame.K_LEFT], keys[pygame.K_RIGHT])]
+    # 同时按下左右键会互相抵消
+    dx = keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]
     player["x"] += dx * PLAYER_SPEED * dt
-    player["x"] = max(PLAYER_R, min(WIDTH - PLAYER_R, player["x"]))
+    player["x"] = max(PLAYER_W, min(WIDTH - PLAYER_W, player["x"]))
 
 
 def player_fire(dt):
@@ -125,7 +156,20 @@ def enemy_fire(dt):
                 angles = [a]
             for a in angles:
                 bullets.append({"x": e["x"], "y": e["y"], "vx": math.cos(a) * BULLET_SPEED,
-                                "vy": math.sin(a) * BULLET_SPEED, "r": BULLET_R})
+                                "vy": math.sin(a) * BULLET_SPEED, "r": BULLET_HIT_R})
+
+
+def hurt():
+    """玩家受击，没有生命就结束"""
+    player["lives"] -= 1
+    if player["lives"] <= 0:
+        game["over"] = True
+        save_best()
+
+
+def kill(e):
+    enemies.remove(e)
+    game["bonus"] += 50 if e["kind"] == "gunship" else 10
 
 
 def collide():
@@ -139,14 +183,19 @@ def collide():
                 shots.remove(s)
                 e["hp"] -= 1
                 if e["hp"] <= 0:
-                    enemies.remove(e)
+                    kill(e)
                 break
-    for b in bullets[:]:
-        if hit(b, player):
-            bullets.remove(b)
+    for group in (bullets, enemies, meteors):
+        for t in group[:]:
+            if hit(t, player):
+                group.remove(t)
+                hurt()
 
 
 def update(dt, keys):
+    if game["over"]:
+        return
+    game["distance"] += 40 * dt
     move_player(dt, keys)
     player_fire(dt)
     spawn(dt)
@@ -162,6 +211,11 @@ def draw_shape(screen, shape, x, y):
     pygame.draw.polygon(screen, WHITE, [(x + px, y + py) for px, py in shape], 2)
 
 
+def draw_text(screen, text, size, x, y):
+    img = fonts[size].render(text, True, WHITE)
+    screen.blit(img, img.get_rect(center=(x, y)))
+
+
 def draw(screen):
     screen.fill(BLACK)
     for m in meteors:
@@ -169,24 +223,44 @@ def draw(screen):
     for e in enemies:
         draw_shape(screen, GUNSHIP_SHAPE if e["kind"] == "gunship" else FIGHTER_SHAPE, e["x"], e["y"])
     draw_shape(screen, PLAYER_SHAPE, player["x"], player["y"])
-    for t in shots + bullets:
-        pygame.draw.circle(screen, WHITE, (t["x"], t["y"]), t["r"], 2)
+    for s in shots:
+        pygame.draw.circle(screen, WHITE, (s["x"], s["y"]), SHOT_R, 2)
+    for b in bullets:
+        pygame.draw.circle(screen, WHITE, (b["x"], b["y"]), BULLET_R, 2)
+    draw_text(screen, f"生命 {player['lives']}", 20, 50, 20)
+    draw_text(screen, f"得分 {score()}", 20, WIDTH / 2, 20)
+    draw_text(screen, f"最高 {max(game['best'], score())}", 20, WIDTH - 70, 20)
+    if game["over"]:
+        draw_text(screen, "游戏结束", 50, WIDTH / 2, 300)
+        draw_text(screen, "R 再来一局    Esc 退出", 20, WIDTH / 2, 380)
 
 
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("无限雷霆")
+    for size in (20, 50):
+        fonts[size] = pygame.font.Font(FONT if os.path.exists(FONT) else None, size)
     clock = pygame.time.Clock()
-    while True:
-        dt = clock.tick(60) / 1000
+    load_best()
+    start()
+    running = True
+    while running:
+        dt = min(clock.tick(60) / 1000, MAX_DT)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit()
-                return
+                running = False
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    running = False
+                elif event.key == pygame.K_r:
+                    save_best()
+                    start()
         update(dt, pygame.key.get_pressed())
         draw(screen)
         pygame.display.flip()
+    save_best()         # 中途退出也保存最高分
+    pygame.quit()
 
 
 if __name__ == "__main__":
