@@ -18,6 +18,8 @@ PLAYER_SPEED = 300
 PLAYER_W = 24           # 机身宽度的一半
 PLAYER_R = 12           # 判定圈，比图形小
 MAX_LIVES = 3
+MAX_POWER = 3
+SAFE_TIME = 2           # 受击后的无敌时间
 SHOT_SPEED = 600
 SHOT_R = 5
 SHOT_TIME = 0.2         # 每隔多少秒发射一次
@@ -30,6 +32,14 @@ GUNSHIP_HP = 4
 BULLET_SPEED = 160
 BULLET_R = 6
 BULLET_HIT_R = 4        # 子弹的判定圈，比图形小
+LONG_SPEED = 280        # 长条弹幕
+LONG_R = 4
+LONG_HALF = 10          # 长条的一半长度
+EXIT_Y = 440            # 敌机到这里横向退场
+EXIT_SPEED = 260
+CHEST_SPEED = 90        # 宝箱
+CHEST_R = 14
+CHEST_CHANCE = 0.45
 METEOR_SPEED = 220      # 陨石
 
 # 图形的顶点，相对于中心的坐标
@@ -38,11 +48,12 @@ FIGHTER_SHAPE = [(0, 18), (-6, 6), (-18, -10), (-18, -16), (-4, -8), (-4, -18),
                  (4, -18), (4, -8), (18, -16), (18, -10), (6, 6)]
 GUNSHIP_SHAPE = [(0, 26), (-34, 4), (-36, -16), (-12, -24), (12, -24), (36, -16), (34, 4)]
 
-player = {"x": WIDTH / 2, "y": HEIGHT - 110, "r": PLAYER_R, "cd": 0, "lives": MAX_LIVES}
-shots = []          # 玩家子弹
+player = {"x": WIDTH / 2, "y": HEIGHT - 110, "r": PLAYER_R, "cd": 0, "lives": MAX_LIVES, "power": 1, "safe": 0}
+shots = []          # 玩家子弹和长条弹幕
 enemies = []        # 敌机
 bullets = []        # 敌机子弹
 meteors = []        # 陨石
+chests = []         # 宝箱
 timers = []         # 敌机和陨石的出现时间
 fonts = {}
 game = {"distance": 0, "bonus": 0, "best": 0, "over": False}
@@ -70,7 +81,10 @@ def save_best():
 def start():
     """开始新的一局"""
     player["x"] = WIDTH / 2
+    player["y"] = HEIGHT - 110
     player["lives"] = MAX_LIVES
+    player["power"] = 1
+    player["safe"] = 0
     game["distance"] = 0
     game["bonus"] = 0
     game["over"] = False
@@ -94,17 +108,37 @@ def move(things, dt):
 
 
 def move_player(dt, keys):
-    # 同时按下左右键会互相抵消
+    # 同时按下相反的键会互相抵消
     dx = keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]
+    dy = keys[pygame.K_DOWN] - keys[pygame.K_UP]
     player["x"] += dx * PLAYER_SPEED * dt
     player["x"] = max(PLAYER_W, min(WIDTH - PLAYER_W, player["x"]))
+    player["y"] += dy * PLAYER_SPEED * dt
+    player["y"] = max(30, min(HEIGHT - 30, player["y"]))
 
 
 def player_fire(dt):
     player["cd"] -= dt
     if player["cd"] <= 0:
         player["cd"] = SHOT_TIME
-        shots.append({"x": player["x"], "y": player["y"] - 28, "vx": 0, "vy": -SHOT_SPEED, "r": SHOT_R})
+        # 火力越高，一次发射越多
+        if player["power"] == 1:
+            vxs = [0]
+        elif player["power"] == 2:
+            vxs = [-40, 40]
+        else:
+            vxs = [-110, 0, 110]
+        for vx in vxs:
+            shots.append({"x": player["x"], "y": player["y"] - 28, "vx": vx, "vy": -SHOT_SPEED, "r": SHOT_R,
+                          "long": False})
+
+
+def move_out():
+    """敌机到达 EXIT_Y 后从较近的一侧退场"""
+    for e in enemies:
+        if e["y"] >= EXIT_Y and e["vx"] == 0:
+            e["vy"] = 0
+            e["vx"] = -EXIT_SPEED if e["x"] < WIDTH / 2 else EXIT_SPEED
 
 
 def spawn_fighter():
@@ -146,36 +180,62 @@ def spawn(dt):
 def enemy_fire(dt):
     for e in enemies:
         e["cd"] -= dt
-        if e["cd"] <= 0:
+        if e["cd"] <= 0 and e["y"] < EXIT_Y:
             e["cd"] = 2
-            # 朝玩家发射，大飞机一次三发
+            # 朝玩家发射，大飞机一次三发长条弹幕
             a = math.atan2(player["y"] - e["y"], player["x"] - e["x"])
             if e["kind"] == "gunship":
-                angles = [a - 0.3, a, a + 0.3]
+                for a in (a - 0.3, a, a + 0.3):
+                    c, d = math.cos(a), math.sin(a)
+                    # 从机头前方发射
+                    shots.append({"x": e["x"] + c * 45, "y": e["y"] + d * 45, "vx": c * LONG_SPEED,
+                                  "vy": d * LONG_SPEED, "r": LONG_R, "long": True})
             else:
-                angles = [a]
-            for a in angles:
                 bullets.append({"x": e["x"], "y": e["y"], "vx": math.cos(a) * BULLET_SPEED,
                                 "vy": math.sin(a) * BULLET_SPEED, "r": BULLET_HIT_R})
 
 
-def hurt():
-    """玩家受击，没有生命就结束"""
+def hit_long(s, p):
+    """长条弹幕是否碰到玩家：看长条上的几个点"""
+    for k in (-1, -0.5, 0, 0.5, 1):
+        x = s["x"] + s["vx"] / LONG_SPEED * LONG_HALF * k
+        y = s["y"] + s["vy"] / LONG_SPEED * LONG_HALF * k
+        if hit({"x": x, "y": y, "r": s["r"]}, p):
+            return True
+    return False
+
+
+def lose_life():
+    """扣一点生命，没有生命就结束"""
     player["lives"] -= 1
     if player["lives"] <= 0:
         game["over"] = True
         save_best()
 
 
+def hurt():
+    """玩家受击，之后短暂无敌"""
+    lose_life()
+    player["power"] = max(1, player["power"] - 1)
+    player["safe"] = SAFE_TIME
+
+
 def kill(e):
     enemies.remove(e)
     game["bonus"] += 50 if e["kind"] == "gunship" else 10
+    # 大飞机有概率掉落宝箱
+    if e["kind"] == "gunship" and random.random() < CHEST_CHANCE:
+        chests.append({"x": e["x"], "y": e["y"], "vx": 0, "vy": CHEST_SPEED, "r": CHEST_R})
 
 
 def collide():
     for s in shots[:]:
-        # 陨石打不坏，会挡住子弹
-        if any(hit(s, m) for m in meteors):
+        if s["long"] and hit_long(s, player):
+            shots.remove(s)
+            lose_life()
+            continue
+        # 陨石打不坏，会挡住玩家子弹
+        if not s["long"] and any(hit(s, m) for m in meteors):
             shots.remove(s)
             continue
         for e in enemies[:]:
@@ -185,10 +245,15 @@ def collide():
                 if e["hp"] <= 0:
                     kill(e)
                 break
+    for c in chests[:]:
+        if hit(c, player):
+            chests.remove(c)
+            player["power"] = min(MAX_POWER, player["power"] + 1)
     for group in (bullets, enemies, meteors):
         for t in group[:]:
-            if hit(t, player):
-                group.remove(t)
+            if player["safe"] <= 0 and hit(t, player):
+                if group is not meteors:
+                    group.remove(t)
                 hurt()
 
 
@@ -196,6 +261,7 @@ def update(dt, keys):
     if game["over"]:
         return
     game["distance"] += 40 * dt
+    player["safe"] -= dt
     move_player(dt, keys)
     player_fire(dt)
     spawn(dt)
@@ -203,6 +269,8 @@ def update(dt, keys):
     move(enemies, dt)
     move(bullets, dt)
     move(meteors, dt)
+    move(chests, dt)
+    move_out()
     enemy_fire(dt)
     collide()
 
@@ -222,12 +290,22 @@ def draw(screen):
         draw_shape(screen, m["shape"], m["x"], m["y"])
     for e in enemies:
         draw_shape(screen, GUNSHIP_SHAPE if e["kind"] == "gunship" else FIGHTER_SHAPE, e["x"], e["y"])
-    draw_shape(screen, PLAYER_SHAPE, player["x"], player["y"])
+    for c in chests:
+        pygame.draw.rect(screen, WHITE, (c["x"] - 14, c["y"] - 10, 28, 20), 2)
+        pygame.draw.line(screen, WHITE, (c["x"] - 14, c["y"] - 2), (c["x"] + 14, c["y"] - 2), 2)
+    # 无敌时闪烁
+    if player["safe"] <= 0 or int(player["safe"] * 12) % 2 == 0:
+        draw_shape(screen, PLAYER_SHAPE, player["x"], player["y"])
     for s in shots:
-        pygame.draw.circle(screen, WHITE, (s["x"], s["y"]), SHOT_R, 2)
+        if s["long"]:
+            dx, dy = s["vx"] / LONG_SPEED * 13, s["vy"] / LONG_SPEED * 13
+            pygame.draw.line(screen, WHITE, (s["x"] - dx, s["y"] - dy), (s["x"] + dx, s["y"] + dy), 5)
+        else:
+            pygame.draw.circle(screen, WHITE, (s["x"], s["y"]), SHOT_R, 2)
     for b in bullets:
         pygame.draw.circle(screen, WHITE, (b["x"], b["y"]), BULLET_R, 2)
     draw_text(screen, f"生命 {player['lives']}", 20, 50, 20)
+    draw_text(screen, f"火力 {player['power']}", 20, 50, 48)
     draw_text(screen, f"得分 {score()}", 20, WIDTH / 2, 20)
     draw_text(screen, f"最高 {max(game['best'], score())}", 20, WIDTH - 70, 20)
     if game["over"]:
