@@ -1,0 +1,160 @@
+"""全部可调数值，按用途分成若干类。
+
+用法：import settings as S，然后写 S.Player.SPEED、S.Color.WHITE 等。
+单位：速度为像素/秒，时间为秒，长度为像素。
+写成 (小, 大) 的“范围”表示随机取值；写成 (开局, 上限) 的“难度”表示随难度变化。
+"""
+import math
+
+
+class Screen:
+    """窗口与字体。"""
+    WIDTH, HEIGHT = 480, 720
+    FPS = 60
+    MAX_DT = 1 / 30             # 单帧最长时间，防止卡顿后物体瞬移
+    TITLE = "无限雷霆"
+    FONT_PATH = r"C:\Windows\Fonts\msyh.ttc"
+
+
+class State:
+    """游戏所处的界面。"""
+    PLAY = "play"       # 游戏中
+    PAUSE = "pause"     # 暂停
+    OVER = "over"       # 结束
+
+
+class FontSize:
+    """字号。"""
+    SMALL = 16
+    NORMAL = 20
+    LARGE = 30
+    TITLE = 52
+    ALL = (SMALL, NORMAL, LARGE, TITLE)
+
+
+class Color:
+    """通用颜色 (红, 绿, 蓝)。"""
+    BG = (0, 0, 0)
+    WHITE = (255, 255, 255)
+    GRAY = (140, 140, 140)
+    VEIL = (0, 0, 0, 170)       # 暂停/结束时的半透明遮罩
+
+
+class World:
+    """飞行，不随难度变化。"""
+    DISTANCE_RATE = 40          # 每秒飞行距离，即每秒基础分
+
+
+class Difficulty:
+    """难度曲线。各对象具体怎么变难，见各类中的“难度”项。"""
+    SCALE = 3000                # 越大，难度上升越慢
+
+
+class Player:
+    """玩家。"""
+    SPEED = 300
+    MAX_LIVES = 3               # 初始血量，也是血量上限
+    LOW_LIVES = 1               # 血量不高于此值时，更容易掉落红心
+    MAX_POWER = 3               # 与 SHOTS 的级数一致
+    RADIUS = 5                  # 受击判定，远小于机体
+    PICKUP_RADIUS = 28          # 拾取道具的范围
+    INVINCIBLE_TIME = 2.0       # 受击后的无敌时间
+    MARGIN_X, MARGIN_Y = 26, 30     # 与屏幕边缘的最小距离
+    START_BOTTOM = 110          # 出生点距屏幕底部的距离
+
+    FIRE_INTERVAL = 0.14
+    BULLET_SPEED = 720
+    BULLET_RADIUS = 5
+    # 火力等级: [(横向偏移, 横向速度), ...]，每项为一发子弹
+    SHOTS = {
+        1: [(0, 0)],
+        2: [(-9, 0), (9, 0)],
+        3: [(-9, -110), (0, 0), (9, 110)],
+    }
+
+
+class Enemy:
+    """小飞机和大飞机的共同设置。"""
+    MAX_BULLETS = 220           # 同屏敌弹上限
+    FIRE_MIN_Y = 20             # 只在这两个高度之间开火，避免贴脸射击
+    FIRE_MAX_Y = Screen.HEIGHT * 0.6
+    EXIT_Y = 440                # 到此高度开始转为横向退场
+    EXIT_SPEED = 260
+    EXIT_TURN_TIME = 0.5        # 转向所需时间
+
+
+class Fighter:
+    """小飞机：发射圆弹。"""
+    HP = 1
+    SCORE = 10
+    SPEED = 130
+    RADIUS = 15
+    FIRST_SPAWN = 1.0           # 开局后多久首次出现
+    SPAWN_INTERVAL = (0.7, 1.4)     # 范围：出现间隔
+    SPAWN_MARGIN = 30           # 出现位置与左右边缘的最小距离
+
+    FIRST_FIRE = (0.4, 1.0)     # 范围：出现后多久首次开火
+    FIRE_INTERVAL = (2.2, 1.2)      # 难度：开火间隔
+    BULLET_SPEED = 160          # 应大于 SPEED，否则会追上自己的子弹
+    BULLET_RADIUS = 5
+
+
+class Gunship:
+    """大飞机：发射长条弹。"""
+    HP = 4
+    SCORE = 50
+    SPEED = 60
+    RADIUS = 27
+    FLASH_TIME = 0.06           # 被击中时闪白的时间
+    DROP_CHANCE = 0.45          # 击毁后掉落道具的概率
+    FIRST_SPAWN = 3.0
+    SPAWN_INTERVAL = (2.5, 4.0)     # 范围：出现间隔
+    SPAWN_MARGIN = 50
+    LIMIT = (1, 3)              # 难度：同屏数量上限
+
+    FIRST_FIRE = 1.0
+    FIRE_INTERVAL = (1.4, 0.6)      # 难度：开火间隔
+    BULLET_SPEED = 280
+    BULLET_RADIUS = 3           # 长条弹的半宽
+    BULLET_HALF_LENGTH = 10     # 判定线段的半长
+    # 扇形弹幕：(难度低于此值时使用, 子弹数, 相邻子弹夹角)
+    FANS = (
+        (0.25, 3, math.radians(18)),
+        (0.50, 5, math.radians(16)),
+        (0.75, 7, math.radians(14)),
+    )
+    RING_COUNT = 18             # 难度超过以上全部后，与最后一种扇形交替的环形弹数
+
+
+class Meteor:
+    """陨石：打不坏，只能躲；会挡下玩家的子弹。"""
+    SPEED = (180, 520)          # 难度：下落速度
+    RADIUS = (20, 34)           # 范围：半径
+    COUNT = (2, 4)              # 范围：每波数量
+    GAP = 120                   # 每波至少留出的缺口宽度
+    FIRST_SPAWN = 6.0
+    SPAWN_INTERVAL = (3.0, 4.5)     # 范围：开局的出现间隔
+    SPAWN_INTERVAL_MIN = (1.4, 2.2)     # 范围：难度最高时的出现间隔，再短可能来不及躲
+    WARNING_TIME = 0.8          # 落下前的预警时间
+
+
+class Item:
+    """道具。"""
+    SPEED = 90
+    RADIUS = 14
+    POWER = "power"             # 火力
+    HEART = "heart"             # 回血
+
+
+class Explosion:
+    """各种爆炸的粒子数量，以及粒子本身的随机范围。"""
+    PICKUP = 8                  # 拾取道具
+    FIGHTER = 14                # 击毁小飞机
+    CRASH = 20                  # 敌机撞上玩家
+    PLAYER_HIT = 30             # 玩家受击
+    GUNSHIP = 34                # 击毁大飞机
+    PLAYER_DEAD = 60            # 玩家阵亡
+
+    SPEED = (40, 220)
+    LIFE = (0.25, 0.6)
+    SIZE = (2, 6)
