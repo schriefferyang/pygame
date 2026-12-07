@@ -1,6 +1,6 @@
 """全部可调数值，按用途分成若干类。
 
-用法：import settings as S，然后写 S.Player.SPEED、S.Color.WHITE 等。
+用法：import settings as S，然后写 S.Player.SPEED、S.Color.RED 等。
 单位：速度为像素/秒，时间为秒，长度为像素。
 写成 (小, 大) 的“范围”表示随机取值；写成 (开局, 上限) 的“难度”表示随难度变化。
 """
@@ -18,6 +18,7 @@ class Screen:
 
 class State:
     """游戏所处的界面。"""
+    TITLE = "title"     # 标题
     PLAY = "play"       # 游戏中
     PAUSE = "pause"     # 暂停
     OVER = "over"       # 结束
@@ -34,15 +35,23 @@ class FontSize:
 
 class Color:
     """通用颜色 (红, 绿, 蓝)。"""
-    BG = (0, 0, 0)
-    WHITE = (255, 255, 255)
-    GRAY = (140, 140, 140)
-    VEIL = (0, 0, 0, 170)       # 暂停/结束时的半透明遮罩
+    BG = (8, 10, 24)
+    WHITE = (240, 245, 255)
+    GRAY = (140, 150, 175)
+    CYAN = (90, 220, 255)
+    RED = (255, 80, 95)
+    ORANGE = (255, 165, 60)
+    YELLOW = (255, 225, 100)
+    GREEN = (110, 235, 150)
+    VEIL = (5, 8, 20, 170)      # 暂停/结束时的半透明遮罩
 
 
 class World:
-    """飞行，不随难度变化。"""
+    """飞行与背景，不随难度变化。"""
+    SCROLL_SPEED = 120          # 背景滚动速度
     DISTANCE_RATE = 40          # 每秒飞行距离，即每秒基础分
+    STAR_COUNT = 45             # 星星数量，0 为不显示
+    STAR_BRIGHTNESS = 80        # 星星亮度，最高 215
 
 
 class Difficulty:
@@ -53,8 +62,8 @@ class Difficulty:
 class Player:
     """玩家。"""
     SPEED = 300
-    MAX_LIVES = 3               # 初始血量，也是血量上限
-    LOW_LIVES = 1               # 血量不高于此值时，更容易掉落红心
+    MAX_LIVES = 6               # 初始血量，也是血量上限
+    LOW_LIVES = 2               # 血量不高于此值时，更容易掉落红心
     MAX_POWER = 3               # 与 SHOTS 的级数一致
     RADIUS = 5                  # 受击判定，远小于机体
     PICKUP_RADIUS = 28          # 拾取道具的范围
@@ -87,6 +96,7 @@ class Fighter:
     """小飞机：发射圆弹。"""
     HP = 1
     SCORE = 10
+    DAMAGE = 1                  # 子弹或撞击对玩家的伤害
     SPEED = 130
     RADIUS = 15
     FIRST_SPAWN = 1.0           # 开局后多久首次出现
@@ -103,6 +113,7 @@ class Gunship:
     """大飞机：发射长条弹。"""
     HP = 4
     SCORE = 50
+    DAMAGE = 2                  # 子弹或撞击对玩家的伤害
     SPEED = 60
     RADIUS = 27
     FLASH_TIME = 0.06           # 被击中时闪白的时间
@@ -123,11 +134,14 @@ class Gunship:
         (0.50, 5, math.radians(16)),
         (0.75, 7, math.radians(14)),
     )
+    DOUBLE_FROM = 0.3           # 难度达到此值后，扇形弹变为两联发
+    DOUBLE_SPACING = 34         # 两联发前后两发的距离
     RING_COUNT = 18             # 难度超过以上全部后，与最后一种扇形交替的环形弹数
 
 
 class Meteor:
-    """陨石：打不坏，只能躲；会挡下玩家的子弹。"""
+    """陨石：打不坏，只能躲；会挡下双方的子弹。"""
+    DAMAGE = 2                  # 撞击对玩家的伤害
     SPEED = (180, 520)          # 难度：下落速度
     RADIUS = (20, 34)           # 范围：半径
     COUNT = (2, 4)              # 范围：每波数量
@@ -148,6 +162,7 @@ class Item:
 
 class Explosion:
     """各种爆炸的粒子数量，以及粒子本身的随机范围。"""
+    BLOCKED = 2                 # 子弹被陨石挡下
     PICKUP = 8                  # 拾取道具
     FIGHTER = 14                # 击毁小飞机
     CRASH = 20                  # 敌机撞上玩家

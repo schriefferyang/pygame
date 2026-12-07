@@ -53,7 +53,7 @@ class Thing:
         """是否碰到另一个圆形物体，默认用圆形判定。
 
         输入：
-            other: 玩家等，需有 x、y、radius
+            other: 玩家或陨石等，需有 x、y、radius
         输出：
             True 表示碰到，False 表示没碰到
         """
@@ -79,12 +79,14 @@ class PlayerBullet(Thing):
 class EnemyBullet(Thing):
     """小飞机的圆弹。"""
     img, radius = "enemy_bullet", S.Fighter.BULLET_RADIUS
+    damage = S.Fighter.DAMAGE
 
 
 class GunshipBullet(EnemyBullet):
     """大飞机的长条弹，判定为沿飞行方向的线段。"""
     radius = S.Gunship.BULLET_RADIUS
     half_length = S.Gunship.BULLET_HALF_LENGTH
+    damage = S.Gunship.DAMAGE
 
     def __init__(self, x, y, vx, vy):
         """记录飞行方向的单位向量，供命中判定使用。
@@ -105,7 +107,7 @@ class GunshipBullet(EnemyBullet):
         """长条判定：求对方到子弹线段的最近距离，小于半径之和即命中。
 
         输入：
-            other: 玩家等，需有 x、y、radius
+            other: 玩家或陨石等，需有 x、y、radius
         输出：
             True 表示碰到，False 表示没碰到
         """
@@ -170,6 +172,7 @@ class Enemy(Thing):
 class Fighter(Enemy):
     """小飞机。"""
     img, radius, score = "fighter", S.Fighter.RADIUS, S.Fighter.SCORE
+    damage = S.Fighter.DAMAGE
 
     def __init__(self, x):
         """在屏幕顶端外创建小飞机。
@@ -186,6 +189,7 @@ class Fighter(Enemy):
 class Gunship(Enemy):
     """大飞机。"""
     img, radius, score = "gunship", S.Gunship.RADIUS, S.Gunship.SCORE
+    damage = S.Gunship.DAMAGE
 
     def __init__(self, x):
         """在屏幕顶端外创建大飞机。
@@ -213,6 +217,7 @@ class Gunship(Enemy):
 
 class Meteor(Thing):
     """陨石。"""
+    damage = S.Meteor.DAMAGE
 
     def __init__(self, x, radius, speed):
         """创建陨石，并随机决定不规则的外形和陨石坑。
@@ -254,17 +259,19 @@ class Meteor(Thing):
 class Particle:
     """爆炸粒子。"""
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, color):
         """创建爆炸粒子，方向、速度、寿命和大小都随机。
 
         输入：
             x: 横坐标（像素，向右为正）
             y: 纵坐标（像素，向下为正）
+            color: 主色 (红, 绿, 蓝)
         输出：无
         """
         a, v = random.uniform(0, math.tau), random.uniform(*S.Explosion.SPEED)
         self.x, self.y = x, y
         self.vx, self.vy = math.cos(a) * v, math.sin(a) * v
+        self.color = color
         self.life = self.max_life = random.uniform(*S.Explosion.LIFE)
         self.size = random.uniform(*S.Explosion.SIZE)
 
@@ -328,12 +335,39 @@ class Player:
         y, v = self.y - 28, -S.Player.BULLET_SPEED
         return [PlayerBullet(self.x + ox, y, vx, v) for ox, vx in S.Player.SHOTS[self.power]]
 
-    def take_hit(self):
+    def take_hit(self, damage):
         """受击：扣血，火力降一级，并获得短暂无敌。
+
+        输入：
+            damage: 扣除的血量
+        输出：无
+        """
+        self.lives = max(0, self.lives - damage)
+        self.power = max(1, self.power - 1)
+        self.invincible = S.Player.INVINCIBLE_TIME
+
+
+class Starfield:
+    """滚动的星空背景。"""
+
+    def __init__(self):
+        """随机生成星星，每颗为 [x, y, 深度]，深度越大越亮、移动越快。
 
         输入：无
         输出：无
         """
-        self.lives = max(0, self.lives - 1)
-        self.power = max(1, self.power - 1)
-        self.invincible = S.Player.INVINCIBLE_TIME
+        # 近处的星更亮；各层速度固定，不随难度变化
+        self.stars = [[random.uniform(0, S.Screen.WIDTH), random.uniform(0, S.Screen.HEIGHT), random.choice((.35, .6, 1))]
+                      for _ in range(S.World.STAR_COUNT)]
+
+    def update(self, dt):
+        """星星向下滚动，落出底部后回到顶端的随机位置。
+
+        输入：
+            dt: 距上一帧的时间（秒）
+        输出：无
+        """
+        for st in self.stars:
+            st[1] += S.World.SCROLL_SPEED * st[2] * dt
+            if st[1] > S.Screen.HEIGHT:
+                st[0], st[1] = random.uniform(0, S.Screen.WIDTH), 0

@@ -69,6 +69,10 @@ def fire_pattern(ship, player, d):
     if ring:
         count, spread = S.Gunship.RING_COUNT, math.tau / S.Gunship.RING_COUNT
     shots = _fan(x, y, aim, count, spread)
+    # 两联发：每个方向在前方再加一发；环形弹不加，避免无处可躲
+    if d >= S.Gunship.DOUBLE_FROM and not ring:
+        gap = S.Gunship.DOUBLE_SPACING
+        shots += [(sx + math.cos(t) * gap, sy + math.sin(t) * gap, t) for sx, sy, t in shots]
     ship.volley += 1
     ship.cooldown = lerp(S.Gunship.FIRE_INTERVAL, d)
     v = S.Gunship.BULLET_SPEED

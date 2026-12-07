@@ -34,43 +34,59 @@ def image(name):
     """
     if name == "player":
         s = _surface(52, 56)
-        pygame.draw.polygon(s, S.Color.WHITE, [(26, 18), (51, 42), (51, 48), (26, 43), (1, 48), (1, 42)], 2)
-        pygame.draw.polygon(s, S.Color.WHITE, [(26, 0), (33, 20), (33, 48), (26, 54), (19, 48), (19, 20)], 2)
+        pygame.draw.polygon(s, (45, 85, 150), [(26, 18), (51, 42), (51, 48), (26, 43), (1, 48), (1, 42)])
+        pygame.draw.polygon(s, S.Color.CYAN, [(26, 18), (51, 42), (51, 48), (26, 43), (1, 48), (1, 42)], 2)
+        pygame.draw.polygon(s, (205, 220, 240), [(26, 0), (33, 20), (33, 48), (26, 54), (19, 48), (19, 20)])
+        pygame.draw.ellipse(s, (40, 120, 210), (22, 15, 8, 16))
+        pygame.draw.rect(s, S.Color.RED, (7, 38, 4, 8))
+        pygame.draw.rect(s, S.Color.RED, (41, 38, 4, 8))
         return s
     if name == "fighter":
         s = _surface(36, 36)
-        pygame.draw.polygon(s, S.Color.WHITE, [(18, 26), (0, 8), (0, 2), (18, 10), (36, 2), (36, 8)], 2)
-        pygame.draw.polygon(s, S.Color.WHITE, [(18, 35), (12, 16), (14, 0), (22, 0), (24, 16)], 2)
+        pygame.draw.polygon(s, (150, 45, 65), [(18, 26), (0, 8), (0, 2), (18, 10), (36, 2), (36, 8)])
+        pygame.draw.polygon(s, (235, 110, 115), [(18, 36), (12, 16), (14, 0), (22, 0), (24, 16)])
+        pygame.draw.circle(s, S.Color.YELLOW, (18, 18), 3)
         return s
     if name == "gunship":
         s = _surface(72, 56)
-        pygame.draw.polygon(s, S.Color.WHITE, [(36, 50), (2, 30), (0, 10), (24, 4), (48, 4), (71, 10), (70, 30)], 2)
-        pygame.draw.circle(s, S.Color.WHITE, (36, 28), 11, 2)
+        pygame.draw.polygon(s, (75, 60, 115), [(36, 50), (2, 30), (0, 10), (24, 4), (48, 4), (72, 10), (70, 30)])
+        pygame.draw.polygon(s, (165, 130, 230), [(36, 50), (2, 30), (0, 10), (24, 4), (48, 4), (72, 10), (70, 30)], 2)
+        pygame.draw.rect(s, (115, 95, 165), (24, 0, 24, 44), border_radius=8)
+        pygame.draw.circle(s, (40, 30, 60), (36, 28), 11)
+        pygame.draw.circle(s, S.Color.ORANGE, (36, 28), 6)
         return s
     if name == "gunship_hit":
         s = image("gunship").copy()
-        pygame.draw.circle(s, S.Color.WHITE, (36, 28), 11)
+        s.fill((110, 110, 110, 0), special_flags=pygame.BLEND_RGBA_ADD)
         return s
     if name == "player_bullet":
-        s = _surface(10, 10)
-        pygame.draw.circle(s, S.Color.WHITE, (5, 5), 5, 2)
+        s = _surface(6, 20)
+        pygame.draw.ellipse(s, S.Color.CYAN, (0, 0, 6, 20))
+        pygame.draw.ellipse(s, S.Color.WHITE, (2, 2, 2, 14))
         return s
     if name == "enemy_bullet":
-        s = _surface(12, 12)
-        pygame.draw.circle(s, S.Color.WHITE, (6, 6), 6, 2)
+        s = _surface(18, 18)
+        pygame.draw.circle(s, (255, 70, 120, 70), (9, 9), 9)
+        pygame.draw.circle(s, (255, 90, 130), (9, 9), 6)
+        pygame.draw.circle(s, S.Color.WHITE, (9, 9), 3)
         return s
     if name == "gunship_bullet":    # 朝右，发射时再旋转
         s = _surface(26, 6)
-        pygame.draw.rect(s, S.Color.WHITE, (0, 0, 26, 6))
+        pygame.draw.rect(s, (255, 190, 40), (0, 0, 26, 6), border_radius=3)
+        pygame.draw.rect(s, (255, 250, 210), (5, 2, 18, 2))
         return s
     if name == "heart":
         s = _surface(24, 22)
-        pygame.draw.polygon(s, S.Color.WHITE, [(12, 5), (17, 1), (22, 4), (22, 10), (12, 20), (2, 10), (2, 4), (7, 1)], 2)
+        pygame.draw.circle(s, S.Color.RED, (7, 7), 6)
+        pygame.draw.circle(s, S.Color.RED, (17, 7), 6)
+        pygame.draw.polygon(s, S.Color.RED, [(1, 9), (23, 9), (12, 21)])
         return s
-    if name == "power":     # 宝箱
-        s = _surface(28, 20)
-        pygame.draw.rect(s, S.Color.WHITE, (0, 0, 28, 20), 2)
-        pygame.draw.line(s, S.Color.WHITE, (0, 8), (28, 8), 2)
+    if name == "power":
+        s = _surface(28, 28)
+        pygame.draw.rect(s, (30, 80, 60), (0, 0, 28, 28), border_radius=7)
+        pygame.draw.rect(s, S.Color.GREEN, (0, 0, 28, 28), 2, border_radius=7)
+        pygame.draw.line(s, S.Color.WHITE, (10, 7), (10, 21), 3)
+        pygame.draw.circle(s, S.Color.WHITE, (14, 11), 6, 3)
         return s
     raise KeyError(name)
 
@@ -97,9 +113,10 @@ def meteor_picture(m):
         陨石图片（pygame.Surface）
     """
     s = _surface(m.size, m.size)
-    pygame.draw.polygon(s, S.Color.WHITE, m.outline, 2)
+    pygame.draw.polygon(s, (105, 88, 78), m.outline)
+    pygame.draw.polygon(s, (165, 140, 120), m.outline, 2)
     for pos, r in m.craters:
-        pygame.draw.circle(s, S.Color.WHITE, pos, r, 1)
+        pygame.draw.circle(s, (75, 62, 56), pos, r)
     return s
 
 
@@ -131,6 +148,10 @@ class Renderer:
             game: 游戏对象（Game），只读取，不修改
         """
         surf.fill(S.Color.BG)
+        self.draw_stars(surf, game.stars)
+        if game.state == State.TITLE:
+            self.draw_title(surf, game)
+            return
         objs = game.objs
         for o in objs.items + objs.meteors + objs.enemies + objs.shots:
             self.draw_object(surf, o)
@@ -167,20 +188,24 @@ class Renderer:
             blit_center(surf, image(o.img), o.x, o.y)
 
     def draw_player(self, surf, p, t):
-        """绘制玩家和判定点；无敌期间闪烁。
+        """绘制玩家、尾焰和判定点；无敌期间闪烁。
 
         输入：
             surf: 要画到的画布（pygame.Surface）
             p: 玩家（Player）
-            t: 游戏累计时间（秒），用于闪烁
+            t: 游戏累计时间（秒），用于闪烁和尾焰动画
         """
         if p.invincible and int(t * 12) % 2:
             return
+        flame = 10 + 6 * math.sin(t * 40)
+        pygame.draw.polygon(surf, S.Color.ORANGE, [(p.x - 6, p.y + 22), (p.x + 6, p.y + 22),
+                                                   (p.x, p.y + 28 + flame)])
         blit_center(surf, image("player"), p.x, p.y)
-        pygame.draw.circle(surf, S.Color.WHITE, (p.x, p.y), p.radius)
+        pygame.draw.circle(surf, S.Color.RED, (p.x, p.y), p.radius)
+        pygame.draw.circle(surf, S.Color.WHITE, (p.x, p.y), p.radius - 2)
 
     def draw_meteor(self, surf, m):
-        """绘制陨石。
+        """绘制陨石和尾焰，速度越快尾焰越长。
 
         输入：
             surf: 要画到的画布（pygame.Surface）
@@ -188,6 +213,10 @@ class Renderer:
         """
         if m.picture is None:
             m.picture = meteor_picture(m)
+        tail = min(m.vy * 0.15, 70)
+        r = m.radius
+        pygame.draw.polygon(surf, (110, 50, 25), [(m.x - r * .8, m.y - r * .4), (m.x + r * .8, m.y - r * .4),
+                                                  (m.x, m.y - r - tail)])
         blit_center(surf, pygame.transform.rotate(m.picture, m.angle), m.x, m.y)
 
     def draw_particle(self, surf, p):
@@ -198,7 +227,18 @@ class Renderer:
             p: 粒子（Particle）
         """
         r = p.size * max(p.life, 0) / p.max_life
-        pygame.draw.circle(surf, S.Color.WHITE, (p.x, p.y), max(r, 1))
+        pygame.draw.circle(surf, p.color, (p.x, p.y), max(r, 1))
+
+    def draw_stars(self, surf, starfield):
+        """把每颗星画成一个像素点。
+
+        输入：
+            surf: 要画到的画布（pygame.Surface）
+            starfield: 星空（Starfield）
+        """
+        for x, y, depth in starfield.stars:
+            c = int(S.World.STAR_BRIGHTNESS * depth)
+            surf.set_at((int(x), int(y)), (c, c, c + 40))
 
     # ---------- 界面 ----------
     def text(self, surf, s, size, x, y, color=S.Color.WHITE, align="center"):
@@ -217,6 +257,24 @@ class Renderer:
         img = self.fonts[size].render(s, True, color)
         surf.blit(img, img.get_rect(**{align: (x, y)}))
 
+    def draw_title(self, surf, game):
+        """绘制标题界面：游戏名、操作说明和最高分。
+
+        输入：
+            surf: 要画到的画布（pygame.Surface）
+            game: 游戏对象（Game），只读取，不修改
+        输出：无
+        """
+        cx = S.Screen.WIDTH // 2
+        self.text(surf, S.Screen.TITLE, S.FontSize.TITLE, cx, 190, S.Color.CYAN)
+        blit_center(surf, pygame.transform.scale2x(image("player")), cx, 320)
+        for i, line in enumerate(("方向键 / WASD 移动，自动射击", "飞得越远、击毁越多，得分越高",
+                                  "陨石打不坏，看到顶部预警就躲开")):
+            self.text(surf, line, S.FontSize.NORMAL, cx, 430 + i * 34, S.Color.GRAY)
+        self.text(surf, f"最高分 {game.score.best}", S.FontSize.NORMAL, cx, 560, S.Color.YELLOW)
+        if int(game.time * 2) % 2 == 0:
+            self.text(surf, "按 空格 或 回车 开始", S.FontSize.LARGE, cx, 630)
+
     def draw_warnings(self, surf, game):
         """在屏幕顶端闪烁显示陨石即将落下的位置。
 
@@ -230,7 +288,7 @@ class Renderer:
         for _, wave in game.spawner.warnings:
             for m in wave:
                 x, y = m.x, 62
-                pygame.draw.polygon(surf, S.Color.WHITE, [(x - 14, y), (x + 14, y), (x, y + 24)])
+                pygame.draw.polygon(surf, S.Color.ORANGE, [(x - 14, y), (x + 14, y), (x, y + 24)])
                 pygame.draw.line(surf, S.Color.BG, (x, y + 4), (x, y + 11), 3)
                 pygame.draw.circle(surf, S.Color.BG, (x, y + 16), 2)
 
@@ -245,8 +303,8 @@ class Renderer:
         self.text(surf, str(game.score.total), S.FontSize.LARGE, S.Screen.WIDTH // 2, 6, S.Color.WHITE, "midtop")
         for i in range(game.player.lives):
             surf.blit(image("heart"), (12 + i * 26, 14))
-        self.text(surf, f"最高 {max(game.score.best, game.score.total)}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 8, S.Color.WHITE, "topright")
-        self.text(surf, f"火力 {game.player.power}/{S.Player.MAX_POWER}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 30, S.Color.WHITE, "topright")
+        self.text(surf, f"最高 {max(game.score.best, game.score.total)}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 8, S.Color.YELLOW, "topright")
+        self.text(surf, f"火力 {game.player.power}/{S.Player.MAX_POWER}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 30, S.Color.GREEN, "topright")
 
     def draw_veil(self, surf):
         """盖上一层半透明遮罩，突出上面的文字。
@@ -279,11 +337,11 @@ class Renderer:
         cx, cy = S.Screen.WIDTH // 2, S.Screen.HEIGHT // 2
         score = game.score
         self.draw_veil(surf)
-        self.text(surf, "游戏结束", S.FontSize.TITLE, cx, cy - 130, S.Color.WHITE)
+        self.text(surf, "游戏结束", S.FontSize.TITLE, cx, cy - 130, S.Color.RED)
         self.text(surf, f"得分 {score.total}", S.FontSize.LARGE, cx, cy - 50)
         self.text(surf, f"飞行 {int(score.distance)}    击毁奖励 {score.bonus}", S.FontSize.NORMAL, cx, cy, S.Color.GRAY)
         if score.new_record:
-            self.text(surf, "新纪录！", S.FontSize.LARGE, cx, cy + 50, S.Color.WHITE)
+            self.text(surf, "新纪录！", S.FontSize.LARGE, cx, cy + 50, S.Color.YELLOW)
         else:
-            self.text(surf, f"最高分 {score.best}", S.FontSize.NORMAL, cx, cy + 50, S.Color.WHITE)
+            self.text(surf, f"最高分 {score.best}", S.FontSize.NORMAL, cx, cy + 50, S.Color.YELLOW)
         self.text(surf, "R 再来一局    Esc 退出", S.FontSize.NORMAL, cx, cy + 120)

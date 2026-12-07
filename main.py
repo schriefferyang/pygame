@@ -9,7 +9,7 @@ import settings as S
 from draw import Renderer
 from settings import State
 from spawner import Spawner, difficulty, fire_pattern
-from sprites import Gunship, Item, Particle, Player, hit
+from sprites import Gunship, Item, Particle, Player, Starfield, hit
 
 
 class Score:
@@ -100,11 +100,13 @@ class Game:
     """游戏主体：处理按键和更新。绘制见 draw.py。"""
 
     def __init__(self):
-        """读取最高分，开始游戏。
+        """读取最高分，创建星空背景，进入标题界面。
         """
         self.score = Score()
+        self.stars = Starfield()
         self.time = 0
         self.reset()
+        self.state = State.TITLE
 
     def reset(self):
         """开始新的一局：重建玩家和生成器，清空所有物体与分数。
@@ -116,11 +118,13 @@ class Game:
         self.state = State.PLAY
 
     def key_down(self, key):
-        """处理一次按键：重开、暂停或退出。
+        """处理一次按键：开始、重开、暂停或退出。
         """
         if key == pygame.K_ESCAPE:
             return False
-        if key == pygame.K_r:
+        if self.state == State.TITLE and key in (pygame.K_RETURN, pygame.K_SPACE):
+            self.reset()
+        elif self.state != State.TITLE and key == pygame.K_r:
             self.score.record()
             self.reset()
         elif key == pygame.K_p:
@@ -139,6 +143,7 @@ class Game:
         if self.state == State.PAUSE:
             return
         self.time += dt
+        self.stars.update(dt)
         self.objs.update_particles(dt)
         if self.state != State.PLAY:
             return
@@ -162,12 +167,19 @@ class Game:
                 self.objs.bullets += fire_pattern(e, self.player, d)[:room]
 
     def collide(self):
-        """处理全部碰撞：玩家子弹打敌机、拾取道具、玩家受击。
+        """处理全部碰撞：陨石挡敌弹、玩家子弹打敌机、拾取道具、玩家受击。
         """
+        # 陨石击落碰到的敌弹
+        for b in self.objs.bullets:
+            if any(b.touches(m) for m in self.objs.meteors):
+                b.alive = False
+                self.explode(b.x, b.y, S.Explosion.BLOCKED, S.Color.GRAY)
+
         for s in self.objs.shots:
             for m in self.objs.meteors:          # 陨石挡子弹但打不坏
                 if hit(s, m):
                     s.alive = False
+                    self.explode(s.x, s.y, S.Explosion.BLOCKED, S.Color.GRAY)
                     break
             if not s.alive:
                 continue
@@ -190,7 +202,7 @@ class Game:
                     p.lives = min(S.Player.MAX_LIVES, p.lives + 1)
                 else:
                     p.power = min(S.Player.MAX_POWER, p.power + 1)
-                self.explode(it.x, it.y, S.Explosion.PICKUP)
+                self.explode(it.x, it.y, S.Explosion.PICKUP, S.Color.GREEN)
 
         # 无敌期间不受伤害
         if p.invincible:
@@ -210,15 +222,15 @@ class Game:
         输出：无
         """
         p = self.player
-        p.take_hit()
-        self.explode(p.x, p.y, S.Explosion.PLAYER_HIT)
+        p.take_hit(source.damage)
+        self.explode(p.x, p.y, S.Explosion.PLAYER_HIT, S.Color.CYAN)
         if group is self.objs.bullets:
             source.alive = False
         elif group is self.objs.enemies:
             source.alive = False
-            self.explode(source.x, source.y, S.Explosion.CRASH)
+            self.explode(source.x, source.y, S.Explosion.CRASH, S.Color.ORANGE)
         if p.lives <= 0:
-            self.explode(p.x, p.y, S.Explosion.PLAYER_DEAD)
+            self.explode(p.x, p.y, S.Explosion.PLAYER_DEAD, S.Color.ORANGE)
             self.score.record()
             self.state = State.OVER
 
@@ -232,7 +244,7 @@ class Game:
         e.alive = False
         self.score.bonus += e.score
         big = isinstance(e, Gunship)
-        self.explode(e.x, e.y, S.Explosion.GUNSHIP if big else S.Explosion.FIGHTER)
+        self.explode(e.x, e.y, S.Explosion.GUNSHIP if big else S.Explosion.FIGHTER, S.Color.ORANGE)
         if big and random.random() < S.Gunship.DROP_CHANCE:
             p = self.player
             # 只掉当前用得上的道具；血量低时更容易掉心
@@ -244,16 +256,17 @@ class Game:
             if kinds:
                 self.objs.items.append(Item(random.choice(kinds), e.x, e.y))
 
-    def explode(self, x, y, n):
+    def explode(self, x, y, n, color):
         """产生爆炸粒子。
 
         输入：
             x: 爆炸中心的横坐标（像素）
             y: 爆炸中心的纵坐标（像素）
             n: 粒子数量
+            color: 粒子的主色 (红, 绿, 蓝)
         输出：无
         """
-        self.objs.particles += [Particle(x, y) for _ in range(n)]
+        self.objs.particles += [Particle(x, y, random.choice((color, S.Color.YELLOW, S.Color.WHITE))) for _ in range(n)]
 
 
 def main():
