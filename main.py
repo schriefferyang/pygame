@@ -227,8 +227,8 @@ class Game:
                     e.hp -= 1
                     if e.hp <= 0:
                         self.kill(e)
-                    elif isinstance(e, Gunship):
-                        e.flash = S.Gunship.FLASH_TIME
+                    else:
+                        e.flash = S.Enemy.FLASH_TIME
                     break
 
         p = self.player

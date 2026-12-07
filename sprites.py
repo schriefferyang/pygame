@@ -140,6 +140,7 @@ class Enemy(Thing):
     """下飞到 EXIT_Y 后转向较近的一侧，水平飞出屏幕。"""
     side = 0        # 退场方向：-1 左，1 右，0 尚未退场
     cooldown = 0    # 距下次开火的时间
+    flash = 0       # 受击闪白的剩余时间
 
     def ready(self):
         """能否开火：冷却完毕，且位于允许开火的高度范围内。
@@ -151,7 +152,7 @@ class Enemy(Thing):
         return self.cooldown <= 0 and S.Enemy.FIRE_MIN_Y < self.y < S.Enemy.FIRE_MAX_Y
 
     def update(self, dt):
-        """移动并减少开火冷却；到达退场高度后，逐渐由下降转为横飞。
+        """移动并减少开火冷却和闪白时间；到达退场高度后，逐渐由下降转为横飞。
 
         输入：
             dt: 距上一帧的时间（秒）
@@ -159,6 +160,7 @@ class Enemy(Thing):
         """
         super().update(dt)
         self.cooldown -= dt
+        self.flash -= dt
         if not self.side and self.y >= S.Enemy.EXIT_Y:
             self.side = -1 if self.x < S.Screen.WIDTH / 2 else 1
             self.turn = 0
@@ -201,18 +203,7 @@ class Gunship(Enemy):
         super().__init__(x, -40, 0, S.Gunship.SPEED)
         self.hp = S.Gunship.HP
         self.cooldown = S.Gunship.FIRST_FIRE
-        self.flash = 0          # 闪白的剩余时间
         self.volley = 0         # 已开火的轮数，用于交替弹幕
-
-    def update(self, dt):
-        """在敌机通用更新之外，减少受击闪白的剩余时间。
-
-        输入：
-            dt: 距上一帧的时间（秒）
-        输出：无
-        """
-        super().update(dt)
-        self.flash -= dt
 
 
 class Meteor(Thing):

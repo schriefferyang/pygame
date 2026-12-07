@@ -113,11 +113,12 @@ class Enemy:
     EXIT_Y = 440                # 到此高度开始转为横向退场
     EXIT_SPEED = 260
     EXIT_TURN_TIME = 0.5        # 转向所需时间
+    FLASH_TIME = 0.06           # 被击中时闪白的时间
 
 
 class Fighter:
     """小飞机：发射圆弹。"""
-    HP = 1
+    HP = 3
     SCORE = 10
     DAMAGE = 1                  # 子弹或撞击对玩家的伤害
     SPEED = 130
@@ -134,13 +135,12 @@ class Fighter:
 
 class Gunship:
     """大飞机：发射长条弹。"""
-    HP = 4
+    HP = 10
     SCORE = 50
     DAMAGE = 2                  # 子弹或撞击对玩家的伤害
     SPEED = 60
     RADIUS = 27
-    FLASH_TIME = 0.06           # 被击中时闪白的时间
-    DROP_CHANCE = 0.45          # 击毁后掉落道具的概率
+    DROP_CHANCE = 0.6           # 击毁后掉落道具的概率
     FIRST_SPAWN = 3.0
     SPAWN_INTERVAL = (2.5, 4.0)     # 范围：出现间隔
     SPAWN_MARGIN = 50
@@ -148,7 +148,7 @@ class Gunship:
 
     FIRST_FIRE = 1.0
     FIRE_INTERVAL = (1.4, 0.6)      # 难度：开火间隔
-    BULLET_SPEED = 280
+    BULLET_SPEED = 250
     BULLET_RADIUS = 3           # 长条弹的半宽
     BULLET_HALF_LENGTH = 10     # 判定线段的半长
     # 扇形弹幕：(难度低于此值时使用, 子弹数, 相邻子弹夹角)

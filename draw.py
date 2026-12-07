@@ -7,7 +7,7 @@ import pygame
 
 import settings as S
 from settings import State
-from sprites import Gunship, GunshipBullet, Meteor, Particle
+from sprites import Enemy, Gunship, GunshipBullet, Meteor, Particle
 
 
 # ==================== 图形 ====================
@@ -55,8 +55,8 @@ def image(name):
         pygame.draw.circle(s, (40, 30, 60), (36, 28), 11)
         pygame.draw.circle(s, S.Color.ORANGE, (36, 28), 6)
         return s
-    if name == "gunship_hit":
-        s = image("gunship").copy()
+    if name.endswith("_hit"):       # 受击闪白，如 "gunship_hit"
+        s = image(name.removesuffix("_hit")).copy()
         s.fill((110, 110, 110, 0), special_flags=pygame.BLEND_RGBA_ADD)
         return s
     if name == "player_bullet":
@@ -196,10 +196,26 @@ class Renderer:
             if o.picture is None:
                 o.picture = gunship_bullet_picture(o)
             blit_center(surf, o.picture, o.x, o.y)
-        elif isinstance(o, Gunship) and o.flash > 0:
-            blit_center(surf, image("gunship_hit"), o.x, o.y)
+        elif isinstance(o, Enemy):
+            blit_center(surf, image(o.img + "_hit" if o.flash > 0 else o.img), o.x, o.y)
+            if isinstance(o, Gunship):
+                self.draw_hp_bar(surf, o)
         else:
             blit_center(surf, image(o.img), o.x, o.y)
+
+    def draw_hp_bar(self, surf, ship):
+        """在大飞机上方绘制血条，血量越低颜色越危险。
+
+        输入：
+            surf: 要画到的画布（pygame.Surface）
+            ship: 大飞机（Gunship）
+        """
+        w, h = 56, 5
+        ratio = max(ship.hp, 0) / S.Gunship.HP
+        color = S.Color.GREEN if ratio > 0.6 else S.Color.YELLOW if ratio >= 0.3 else S.Color.RED
+        x, y = round(ship.x) - w // 2, round(ship.y) - 38
+        pygame.draw.rect(surf, (60, 65, 85), (x, y, w, h))
+        pygame.draw.rect(surf, color, (x, y, round(w * ratio), h))
 
     def draw_player(self, surf, p, t):
         """绘制玩家、尾焰和判定点；无敌期间闪烁。
