@@ -6,19 +6,20 @@ import random
 import pygame
 
 import settings as S
-from draw import Renderer
+from draw import Renderer, level_rects
 from settings import State
 from spawner import Spawner, difficulty, fire_pattern
 from sprites import Gunship, Item, Particle, Player, Starfield, hit
 
 
 class Score:
-    """分数：本局得分与历史最高分。"""
+    """分数：本局得分，以及各难度的历史最高分。"""
     FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "highscore.json")
 
     def __init__(self):
         """读取历史最高分，并把本局得分清零。"""
-        self.best = self.load()
+        self.level = S.Difficulty.NORMAL
+        self.bests = self.load()
         self.reset()
 
     def reset(self):
@@ -33,28 +34,37 @@ class Score:
         """
         return int(self.distance) + self.bonus
 
+    @property
+    def best(self):
+        """当前难度的最高分；练习模式没有纪录，为 0。"""
+        return self.bests.get(self.level.key, 0)
+
     def record(self):
-        """若本局总分超过最高分，则更新并保存纪录。
+        """若本局总分超过当前难度的最高分，则更新并保存纪录；练习模式不记录。
         """
-        if self.total > self.best:
-            self.best = self.total
+        if self.level.ranked and self.total > self.best:
+            self.bests[self.level.key] = self.total
             self.new_record = True
             self.save()
 
     def load(self):
-        """从文件读取最高分；文件不存在或内容损坏时返回 0。"""
+        """从文件读取各难度的最高分；文件不存在或内容损坏时全部为 0。"""
+        keys = [lv.key for lv in S.Difficulty.ALL if lv.ranked]
         try:
             with open(self.FILE, encoding="utf-8") as f:
-                return int(json.load(f)["best"])
+                data = json.load(f)["best"]
+            if not isinstance(data, dict):      # 旧版只有一个分数，归入普通难度
+                data = {S.Difficulty.NORMAL.key: data}
+            return {k: int(data.get(k, 0)) for k in keys}
         except (OSError, ValueError, KeyError, TypeError):
-            return 0
+            return {k: 0 for k in keys}
 
     def save(self):
         """把最高分写入文件。
         """
         try:
             with open(self.FILE, "w", encoding="utf-8") as f:
-                json.dump({"best": self.best}, f)
+                json.dump({"best": self.bests}, f)
         except OSError:
             pass        # 存不了也不影响游戏
 
@@ -112,24 +122,50 @@ class Game:
         """开始新的一局：重建玩家和生成器，清空所有物体与分数。
         """
         self.player = Player()
-        self.spawner = Spawner()
+        self.spawner = Spawner(self.score.level)
         self.objs = Objects()
         self.score.reset()
+        self.target = None      # 鼠标位置；None 表示用键盘操作
         self.state = State.PLAY
 
     def key_down(self, key):
-        """处理一次按键：开始、重开、暂停或退出。
+        """处理一次按键：选难度、开始、重开、暂停、返回标题或退出。
         """
         if key == pygame.K_ESCAPE:
             return False
         if self.state == State.TITLE and key in (pygame.K_RETURN, pygame.K_SPACE):
             self.reset()
+        elif self.state == State.TITLE and key in (pygame.K_LEFT, pygame.K_a):
+            self.change_level(-1)
+        elif self.state == State.TITLE and key in (pygame.K_RIGHT, pygame.K_d):
+            self.change_level(1)
+        elif self.state in (State.PAUSE, State.OVER) and key == pygame.K_m:
+            self.score.record()
+            self.state = State.TITLE
         elif self.state != State.TITLE and key == pygame.K_r:
             self.score.record()
             self.reset()
         elif key == pygame.K_p:
             self.state = {State.PLAY: State.PAUSE, State.PAUSE: State.PLAY}.get(self.state, self.state)
         return True
+
+    def change_level(self, step):
+        """切换到左边（-1）或右边（1）的难度，到头后不再移动。"""
+        levels = S.Difficulty.ALL
+        i = levels.index(self.score.level) + step
+        self.score.level = levels[min(max(i, 0), len(levels) - 1)]
+
+    def click(self, pos):
+        """处理一次鼠标左键：在标题界面点选难度。"""
+        if self.state == State.TITLE:
+            for level, rect in zip(S.Difficulty.ALL, level_rects()):
+                if rect.collidepoint(pos):
+                    self.score.level = level
+
+    def mouse_move(self, pos):
+        """游戏中移动鼠标：让战机飞向鼠标。"""
+        if self.state == State.PLAY:
+            self.target = pos
 
     def update(self, dt, dx=0, dy=0):
         """推进一帧游戏。
@@ -148,9 +184,11 @@ class Game:
         if self.state != State.PLAY:
             return
 
+        if dx or dy:
+            self.target = None      # 键盘优先，再次移动鼠标才恢复跟随
         # 飞行距离匀速增加
         self.score.distance += S.World.DISTANCE_RATE * dt
-        self.objs.shots += self.player.update(dt, dx, dy)
+        self.objs.shots += self.player.update(dt, dx, dy, self.target)
         self.spawner.update(dt, self.score.distance, self.objs.enemies, self.objs.meteors)
         self.objs.update(dt)
         self.enemy_fire()
@@ -160,7 +198,7 @@ class Game:
     def enemy_fire(self):
         """让所有冷却完毕的敌机开火，同屏敌弹不超过上限。
         """
-        d = difficulty(self.score.distance)
+        d = difficulty(self.score.distance, self.score.level)
         for e in self.objs.enemies:
             if e.ready():
                 room = S.Enemy.MAX_BULLETS - len(self.objs.bullets)
@@ -288,6 +326,10 @@ def main():
                 running = False
             elif e.type == pygame.KEYDOWN:
                 running = game.key_down(e.key) and running
+            elif e.type == pygame.MOUSEMOTION:
+                game.mouse_move(e.pos)
+            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                game.click(e.pos)
             elif e.type == pygame.WINDOWFOCUSLOST and game.state == State.PLAY:
                 game.state = State.PAUSE
         k = pygame.key.get_pressed()

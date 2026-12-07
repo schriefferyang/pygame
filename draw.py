@@ -131,6 +131,19 @@ def gunship_bullet_picture(b):
     return pygame.transform.rotate(image("gunship_bullet"), -math.degrees(math.atan2(b.vy, b.vx)))
 
 
+def level_rects():
+    """标题界面中各难度按钮的区域，绘制和鼠标点选共用。
+
+    输入：无
+    输出：
+        list，每项为一个按钮的区域（pygame.Rect），顺序同 S.Difficulty.ALL
+    """
+    w, h, gap = 110, 44, 20
+    n = len(S.Difficulty.ALL)
+    left = (S.Screen.WIDTH - n * w - (n - 1) * gap) // 2
+    return [pygame.Rect(left + i * (w + gap), 330, w, h) for i in range(n)]
+
+
 # ==================== 画面 ====================
 class Renderer:
     """把游戏的当前状态画到屏幕上。"""
@@ -159,7 +172,8 @@ class Renderer:
             self.draw_player(surf, game.player, game.time)
         for o in objs.particles + objs.bullets:     # 敌弹画在最上层，保证看得清
             self.draw_object(surf, o)
-        self.draw_warnings(surf, game)
+        if game.state != State.OVER:
+            self.draw_warnings(surf, game)
         self.draw_hud(surf, game)
         if game.state == State.PAUSE:
             self.draw_pause(surf)
@@ -258,7 +272,7 @@ class Renderer:
         surf.blit(img, img.get_rect(**{align: (x, y)}))
 
     def draw_title(self, surf, game):
-        """绘制标题界面：游戏名、操作说明和最高分。
+        """绘制标题界面：游戏名、难度选择、最高分和操作说明。
 
         输入：
             surf: 要画到的画布（pygame.Surface）
@@ -266,12 +280,17 @@ class Renderer:
         输出：无
         """
         cx = S.Screen.WIDTH // 2
-        self.text(surf, S.Screen.TITLE, S.FontSize.TITLE, cx, 190, S.Color.CYAN)
-        blit_center(surf, pygame.transform.scale2x(image("player")), cx, 320)
-        for i, line in enumerate(("方向键 / WASD 移动，自动射击", "飞得越远、击毁越多，得分越高",
+        self.text(surf, S.Screen.TITLE, S.FontSize.TITLE, cx, 140, S.Color.CYAN)
+        blit_center(surf, pygame.transform.scale2x(image("player")), cx, 250)
+        for level, rect in zip(S.Difficulty.ALL, level_rects()):
+            color = S.Color.CYAN if level is game.score.level else S.Color.GRAY
+            pygame.draw.rect(surf, color, rect, 2 if level is game.score.level else 1, border_radius=8)
+            self.text(surf, level.name, S.FontSize.NORMAL, *rect.center, color)
+        best = f"最高分 {game.score.best}" if game.score.level.ranked else "练习模式不计最高分"
+        self.text(surf, best, S.FontSize.NORMAL, cx, 404, S.Color.YELLOW)
+        for i, line in enumerate(("左右键或鼠标点击选择难度", "鼠标 / 方向键 / WASD 移动，自动射击", "飞得越远、击毁越多，得分越高",
                                   "陨石打不坏，看到顶部预警就躲开")):
-            self.text(surf, line, S.FontSize.NORMAL, cx, 430 + i * 34, S.Color.GRAY)
-        self.text(surf, f"最高分 {game.score.best}", S.FontSize.NORMAL, cx, 560, S.Color.YELLOW)
+            self.text(surf, line, S.FontSize.NORMAL, cx, 460 + i * 34, S.Color.GRAY)
         if int(game.time * 2) % 2 == 0:
             self.text(surf, "按 空格 或 回车 开始", S.FontSize.LARGE, cx, 630)
 
@@ -303,7 +322,8 @@ class Renderer:
         self.text(surf, str(game.score.total), S.FontSize.LARGE, S.Screen.WIDTH // 2, 6, S.Color.WHITE, "midtop")
         for i in range(game.player.lives):
             surf.blit(image("heart"), (12 + i * 26, 14))
-        self.text(surf, f"最高 {max(game.score.best, game.score.total)}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 8, S.Color.YELLOW, "topright")
+        best = f"最高 {max(game.score.best, game.score.total)}" if game.score.level.ranked else "练习"
+        self.text(surf, best, S.FontSize.SMALL, S.Screen.WIDTH - 12, 8, S.Color.YELLOW, "topright")
         self.text(surf, f"火力 {game.player.power}/{S.Player.MAX_POWER}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 30, S.Color.GREEN, "topright")
 
     def draw_veil(self, surf):
@@ -325,7 +345,7 @@ class Renderer:
         cx, cy = S.Screen.WIDTH // 2, S.Screen.HEIGHT // 2
         self.draw_veil(surf)
         self.text(surf, "暂停", S.FontSize.TITLE, cx, cy - 30)
-        self.text(surf, "P 继续    R 重开    Esc 退出", S.FontSize.NORMAL, cx, cy + 40, S.Color.GRAY)
+        self.text(surf, "P 继续    R 重开    M 返回标题    Esc 退出", S.FontSize.NORMAL, cx, cy + 40, S.Color.GRAY)
 
     def draw_over(self, surf, game):
         """绘制游戏结束界面：得分、最高分和操作提示。
@@ -343,5 +363,6 @@ class Renderer:
         if score.new_record:
             self.text(surf, "新纪录！", S.FontSize.LARGE, cx, cy + 50, S.Color.YELLOW)
         else:
-            self.text(surf, f"最高分 {score.best}", S.FontSize.NORMAL, cx, cy + 50, S.Color.YELLOW)
-        self.text(surf, "R 再来一局    Esc 退出", S.FontSize.NORMAL, cx, cy + 120)
+            best = f"最高分 {score.best}" if score.level.ranked else "练习模式不计最高分"
+            self.text(surf, best, S.FontSize.NORMAL, cx, cy + 50, S.Color.YELLOW)
+        self.text(surf, "R 再来一局    M 返回标题    Esc 退出", S.FontSize.NORMAL, cx, cy + 120)

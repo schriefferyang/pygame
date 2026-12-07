@@ -6,15 +6,16 @@ import settings as S
 from sprites import EnemyBullet, Fighter, Gunship, GunshipBullet, Meteor
 
 
-def difficulty(distance):
+def difficulty(distance, level):
     """根据飞行距离计算难度，平滑上升且有上限。
 
     输入：
         distance: 已飞行的距离
+        level: 难度档位（S.Level）
     输出：
         当前难度（0~1 的小数，越大越难）
     """
-    return 1 - math.exp(-distance / S.Difficulty.SCALE)
+    return lerp((level.start, level.top), 1 - math.exp(-distance / level.scale))
 
 
 def lerp(pair, d):
@@ -109,12 +110,14 @@ def make_meteor_wave(d):
 class Spawner:
     """按倒计时不断生成敌机和陨石。"""
 
-    def __init__(self):
+    def __init__(self, level):
         """设置小飞机、大飞机和陨石首次出现的倒计时。
 
-        输入：无
+        输入：
+            level: 难度档位（S.Level）
         输出：无
         """
+        self.level = level
         self.fighter_t = S.Fighter.FIRST_SPAWN
         self.gunship_t = S.Gunship.FIRST_SPAWN
         self.meteor_t = S.Meteor.FIRST_SPAWN
@@ -130,12 +133,12 @@ class Spawner:
             meteors: 陨石列表，预警结束的陨石会直接加入其中
         输出：无
         """
-        d = difficulty(distance)
+        d = difficulty(distance, self.level)
         self.fighter_t -= dt
         self.gunship_t -= dt
         self.meteor_t -= dt
         if self.fighter_t <= 0:
-            self.fighter_t = random.uniform(*S.Fighter.SPAWN_INTERVAL)
+            self.fighter_t = random.uniform(*S.Fighter.SPAWN_INTERVAL) * self.level.spawn
             margin = S.Fighter.SPAWN_MARGIN
             enemies.append(Fighter(random.uniform(margin, S.Screen.WIDTH - margin)))
         if self.gunship_t <= 0:
@@ -145,7 +148,7 @@ class Spawner:
                 x = random.uniform(margin, S.Screen.WIDTH - margin)
                 # 不与刚入场的炮艇重叠
                 if all(abs(x - s.x) > 80 or s.y > 60 for s in ships):
-                    self.gunship_t = random.uniform(*S.Gunship.SPAWN_INTERVAL)
+                    self.gunship_t = random.uniform(*S.Gunship.SPAWN_INTERVAL) * self.level.spawn
                     enemies.append(Gunship(x))
         if self.meteor_t <= 0:
             # 难度越高，陨石来得越频繁

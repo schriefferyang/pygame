@@ -313,25 +313,31 @@ class Player:
         self.cooldown = 0
         self.invincible = 0
 
-    def update(self, dt, dx, dy):
+    def update(self, dt, dx, dy, target=None):
         """移动玩家，减少无敌和开火冷却时间，并自动射击。
 
         输入：
             dt: 距上一帧的时间（秒）
             dx: 横向移动方向：-1 左，0 不动，1 右
             dy: 纵向移动方向：-1 上，0 不动，1 下
+            target: 鼠标位置 (x, y)，有则飞向该处并忽略 dx、dy；默认 None
         输出：
             本帧发射的子弹列表（PlayerBullet）；冷却中则为空列表
         """
-        # 斜向移动乘 √0.5，使各方向速度一致
-        k = S.Player.SPEED * dt * (math.sqrt(0.5) if dx and dy else 1)
+        k = S.Player.SPEED * dt
+        if target:
+            # 朝鼠标直线飞行；一步之内能到就直接到位，避免来回抖动
+            dx, dy = target[0] - self.x, target[1] - self.y
+            k = min(1, k / (math.hypot(dx, dy) or 1))
+        elif dx and dy:
+            k *= math.sqrt(0.5)     # 斜向移动乘 √0.5，使各方向速度一致
         self.x = min(max(self.x + dx * k, S.Player.MARGIN_X), S.Screen.WIDTH - S.Player.MARGIN_X)
         self.y = min(max(self.y + dy * k, S.Player.MARGIN_Y), S.Screen.HEIGHT - S.Player.MARGIN_Y)
         self.invincible = max(0, self.invincible - dt)
         self.cooldown -= dt
         if self.cooldown > 0:
             return []
-        self.cooldown = S.Player.FIRE_INTERVAL
+        self.cooldown += S.Player.FIRE_INTERVAL    # 保留零头，使射速不受帧率影响
         y, v = self.y - 28, -S.Player.BULLET_SPEED
         return [PlayerBullet(self.x + ox, y, vx, v) for ox, vx in S.Player.SHOTS[self.power]]
 

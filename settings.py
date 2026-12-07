@@ -54,9 +54,32 @@ class World:
     STAR_BRIGHTNESS = 80        # 星星亮度，最高 215
 
 
+class Level:
+    """一档难度。"""
+
+    def __init__(self, key, name, scale, start, top, spawn, ranked=True):
+        """记录这一档的各项数值。
+
+        输入：
+            key: 在最高分文件中的名称
+            name: 显示的名称
+            scale: 越大，难度上升越慢
+            start: 开局时的难度（0~1）
+            top: 难度上限（0~1）
+            spawn: 敌机出现间隔的倍数，越小敌机越多
+            ranked: 是否记录最高分
+        输出：无
+        """
+        self.key, self.name, self.scale, self.start = key, name, scale, start
+        self.top, self.spawn, self.ranked = top, spawn, ranked
+
+
 class Difficulty:
-    """难度曲线。各对象具体怎么变难，见各类中的“难度”项。"""
-    SCALE = 3000                # 越大，难度上升越慢
+    """难度档位。各对象具体怎么变难，见各类中的“难度”项。"""
+    PRACTICE = Level("practice", "练习", scale=5000, start=0, top=0.7, spawn=1.3, ranked=False)
+    NORMAL = Level("normal", "普通", scale=3000, start=0, top=1, spawn=1)
+    HARD = Level("hard", "困难", scale=1800, start=0.2, top=1, spawn=0.75)
+    ALL = (PRACTICE, NORMAL, HARD)      # 标题界面中从左到右的顺序
 
 
 class Player:
