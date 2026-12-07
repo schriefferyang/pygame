@@ -120,20 +120,18 @@ class GunshipBullet(EnemyBullet):
 
 
 class Item(Thing):
-    """道具。"""
-    radius = S.Item.RADIUS
+    """道具：红心，拾取后恢复生命。"""
+    img, radius = "heart", S.Item.RADIUS
 
-    def __init__(self, kind, x, y):
+    def __init__(self, x, y):
         """创建道具，横坐标会限制在屏幕内。
 
         输入：
-            kind: 道具种类：S.Item.POWER（火力）或 S.Item.HEART（回血）
             x: 横坐标（像素，向右为正）
             y: 纵坐标（像素，向下为正）
         输出：无
         """
         super().__init__(min(max(x, 24), S.Screen.WIDTH - 24), y, 0, S.Item.SPEED)
-        self.kind = self.img = kind
 
 
 class Enemy(Thing):
@@ -174,6 +172,7 @@ class Enemy(Thing):
 class Fighter(Enemy):
     """小飞机。"""
     img, radius, score = "fighter", S.Fighter.RADIUS, S.Fighter.SCORE
+    xp = S.Fighter.XP
     damage = S.Fighter.DAMAGE
 
     def __init__(self, x):
@@ -191,6 +190,7 @@ class Fighter(Enemy):
 class Gunship(Enemy):
     """大飞机。"""
     img, radius, score = "gunship", S.Gunship.RADIUS, S.Gunship.SCORE
+    xp = S.Gunship.XP
     damage = S.Gunship.DAMAGE
 
     def __init__(self, x):
@@ -293,7 +293,7 @@ class Player:
     radius = S.Player.RADIUS
 
     def __init__(self):
-        """设置玩家的初始位置、生命和火力。
+        """设置玩家的初始位置、生命、火力和经验。
 
         输入：无
         输出：无
@@ -301,6 +301,7 @@ class Player:
         self.x, self.y = S.Screen.WIDTH / 2, S.Screen.HEIGHT - S.Player.START_BOTTOM
         self.lives = S.Player.MAX_LIVES
         self.power = 1
+        self.xp = 0
         self.cooldown = 0
         self.invincible = 0
 
@@ -332,15 +333,45 @@ class Player:
         y, v = self.y - 28, -S.Player.BULLET_SPEED
         return [PlayerBullet(self.x + ox, y, vx, v) for ox, vx in S.Player.SHOTS[self.power]]
 
+    @property
+    def xp_ratio(self):
+        """经验条的进度（0~1）。"""
+        return self.xp / S.Player.XP_NEED[self.power]
+
+    def heal(self):
+        """恢复一颗心，不超过上限。"""
+        self.lives = min(S.Player.MAX_LIVES, self.lives + 1)
+
+    def gain_xp(self, n):
+        """获得经验；每攒满一次，火力升一级并恢复一颗心，多余的经验保留。
+
+        输入：
+            n: 获得的经验
+        输出：
+            升级的次数
+        """
+        self.xp += n
+        count = 0
+        while self.xp >= S.Player.XP_NEED[self.power]:
+            self.xp -= S.Player.XP_NEED[self.power]
+            self.power = min(S.Player.MAX_POWER, self.power + 1)
+            self.heal()
+            count += 1
+        return count
+
     def take_hit(self, damage):
-        """受击：扣血，火力降一级，并获得短暂无敌。
+        """受击：扣血，扣半条经验（不够扣则火力降一级），并获得短暂无敌。
 
         输入：
             damage: 扣除的血量
         输出：无
         """
         self.lives = max(0, self.lives - damage)
-        self.power = max(1, self.power - 1)
+        half = S.Player.XP_NEED[self.power] / 2
+        if self.xp >= half:
+            self.xp -= half
+        else:
+            self.power = max(1, self.power - 1)     # 降级时保留经验
         self.invincible = S.Player.INVINCIBLE_TIME
 
 

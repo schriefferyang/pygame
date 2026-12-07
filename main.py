@@ -8,6 +8,7 @@ import pygame
 import settings as S
 from draw import Renderer, level_rects
 from settings import State
+from sound import NoSound, Sounds
 from spawner import Spawner, difficulty, fire_pattern
 from sprites import Gunship, Item, Particle, Player, Starfield, hit
 
@@ -109,9 +110,14 @@ class Objects:
 class Game:
     """游戏主体：处理按键和更新。绘制见 draw.py。"""
 
-    def __init__(self):
+    def __init__(self, sounds=None):
         """读取最高分，创建星空背景，进入标题界面。
+
+        输入：
+            sounds: 播放音效的对象；默认 None，表示无声
+        输出：无
         """
+        self.sounds = sounds or NoSound()
         self.score = Score()
         self.stars = Starfield()
         self.time = 0
@@ -125,15 +131,19 @@ class Game:
         self.spawner = Spawner(self.score.level)
         self.objs = Objects()
         self.score.reset()
+        self.progress = 0.0     # 难度进度，决定当前难度
+        self.notice, self.notice_time = "", 0       # 升级提示及其剩余时间
         self.target = None      # 鼠标位置；None 表示用键盘操作
         self.state = State.PLAY
 
     def key_down(self, key):
-        """处理一次按键：选难度、开始、重开、暂停、返回标题或退出。
+        """处理一次按键：选难度、开始、重开、暂停、静音、返回标题或退出。
         """
         if key == pygame.K_ESCAPE:
             return False
-        if self.state == State.TITLE and key in (pygame.K_RETURN, pygame.K_SPACE):
+        if key == pygame.K_n:
+            self.sounds.toggle()
+        elif self.state == State.TITLE and key in (pygame.K_RETURN, pygame.K_SPACE):
             self.reset()
         elif self.state == State.TITLE and key in (pygame.K_LEFT, pygame.K_a):
             self.change_level(-1)
@@ -188,8 +198,15 @@ class Game:
             self.target = None      # 键盘优先，再次移动鼠标才恢复跟随
         # 飞行距离匀速增加
         self.score.distance += S.World.DISTANCE_RATE * dt
-        self.objs.shots += self.player.update(dt, dx, dy, self.target)
-        self.spawner.update(dt, self.score.distance, self.objs.enemies, self.objs.meteors)
+        # 难度进度随火力加快，不影响得分
+        self.progress += S.World.DISTANCE_RATE * dt * (1 + S.Difficulty.POWER_BOOST * (self.player.power - 1))
+        self.notice_time -= dt
+        shots = self.player.update(dt, dx, dy, self.target)
+        if shots:
+            self.objs.shots += shots
+            self.sounds.play("shoot")
+        if self.spawner.update(dt, self.progress, self.objs.enemies, self.objs.meteors):
+            self.sounds.play("warning")
         self.objs.update(dt)
         self.enemy_fire()
         self.collide()
@@ -198,7 +215,7 @@ class Game:
     def enemy_fire(self):
         """让所有冷却完毕的敌机开火，同屏敌弹不超过上限。
         """
-        d = difficulty(self.score.distance, self.score.level)
+        d = difficulty(self.progress, self.score.level)
         for e in self.objs.enemies:
             if e.ready():
                 room = S.Enemy.MAX_BULLETS - len(self.objs.bullets)
@@ -229,6 +246,7 @@ class Game:
                         self.kill(e)
                     else:
                         e.flash = S.Enemy.FLASH_TIME
+                        self.sounds.play("hit")
                     break
 
         p = self.player
@@ -236,10 +254,8 @@ class Game:
         for it in self.objs.items:
             if hit(p, it, S.Player.PICKUP_RADIUS):
                 it.alive = False
-                if it.kind == S.Item.HEART:
-                    p.lives = min(S.Player.MAX_LIVES, p.lives + 1)
-                else:
-                    p.power = min(S.Player.MAX_POWER, p.power + 1)
+                p.heal()
+                self.sounds.play("pickup")
                 self.explode(it.x, it.y, S.Explosion.PICKUP, S.Color.GREEN)
 
         # 无敌期间不受伤害
@@ -252,7 +268,7 @@ class Game:
                     return
 
     def hurt(self, source, group):
-        """玩家被击中：扣血，移除子弹或敌机（陨石保留），并判断游戏是否结束。
+        """玩家被击中：扣血，清空敌弹，移除撞上的敌机（陨石保留），并判断游戏是否结束。
 
         输入：
             source: 击中玩家的物体（敌弹、敌机或陨石）
@@ -261,19 +277,23 @@ class Game:
         """
         p = self.player
         p.take_hit(source.damage)
+        self.sounds.play("hurt")
         self.explode(p.x, p.y, S.Explosion.PLAYER_HIT, S.Color.CYAN)
-        if group is self.objs.bullets:
-            source.alive = False
-        elif group is self.objs.enemies:
+        for b in self.objs.bullets:
+            if b.alive:
+                b.alive = False
+                self.explode(b.x, b.y, S.Explosion.BLOCKED, S.Color.GRAY)
+        if group is self.objs.enemies:
             source.alive = False
             self.explode(source.x, source.y, S.Explosion.CRASH, S.Color.ORANGE)
         if p.lives <= 0:
             self.explode(p.x, p.y, S.Explosion.PLAYER_DEAD, S.Color.ORANGE)
+            self.sounds.play("over")
             self.score.record()
             self.state = State.OVER
 
     def kill(self, e):
-        """击毁敌机：加分、爆炸；大飞机有概率掉落玩家当前需要的道具。
+        """击毁敌机：加分、爆炸、获得经验；玩家缺血时，大飞机有概率掉落红心。
 
         输入：
             e: 被击毁的敌机（Fighter 或 Gunship）
@@ -283,16 +303,30 @@ class Game:
         self.score.bonus += e.score
         big = isinstance(e, Gunship)
         self.explode(e.x, e.y, S.Explosion.GUNSHIP if big else S.Explosion.FIGHTER, S.Color.ORANGE)
-        if big and random.random() < S.Gunship.DROP_CHANCE:
-            p = self.player
-            # 只掉当前用得上的道具；血量低时更容易掉心
-            kinds = []
-            if p.power < S.Player.MAX_POWER:
-                kinds.append(S.Item.POWER)
-            if p.lives < S.Player.MAX_LIVES:
-                kinds += [S.Item.HEART] * (3 if p.lives <= S.Player.LOW_LIVES else 1)
-            if kinds:
-                self.objs.items.append(Item(random.choice(kinds), e.x, e.y))
+        self.sounds.play("gunship" if big else "fighter")
+        self.gain_xp(e.xp)
+        if big and self.player.lives < S.Player.MAX_LIVES and random.random() < S.Gunship.DROP_CHANCE:
+            self.objs.items.append(Item(e.x, e.y))
+
+    def gain_xp(self, n):
+        """玩家获得经验；升级且有收获时，显示提示并播放音效。
+
+        输入：
+            n: 获得的经验
+        输出：无
+        """
+        p = self.player
+        power, lives = p.power, p.lives
+        p.gain_xp(n)
+        if p.power > power:
+            self.notice = "火力升级！"
+        elif p.lives > lives:
+            self.notice = "生命恢复！"
+        else:
+            return          # 没升级，或火力和生命都已满
+        self.notice_time = S.Player.NOTICE_TIME
+        self.explode(p.x, p.y, S.Explosion.LEVEL_UP, S.Color.GREEN)
+        self.sounds.play("level_up")
 
     def explode(self, x, y, n, color):
         """产生爆炸粒子。
@@ -315,7 +349,7 @@ def main():
     screen = pygame.display.set_mode((S.Screen.WIDTH, S.Screen.HEIGHT), pygame.SCALED | pygame.RESIZABLE)
     pygame.key.stop_text_input()    # 避免中文输入法吞掉 WASD
     clock = pygame.time.Clock()
-    game = Game()
+    game = Game(Sounds())
     renderer = Renderer()
     running = True
     while running:

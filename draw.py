@@ -81,13 +81,6 @@ def image(name):
         pygame.draw.circle(s, S.Color.RED, (17, 7), 6)
         pygame.draw.polygon(s, S.Color.RED, [(1, 9), (23, 9), (12, 21)])
         return s
-    if name == "power":
-        s = _surface(28, 28)
-        pygame.draw.rect(s, (30, 80, 60), (0, 0, 28, 28), border_radius=7)
-        pygame.draw.rect(s, S.Color.GREEN, (0, 0, 28, 28), 2, border_radius=7)
-        pygame.draw.line(s, S.Color.WHITE, (10, 7), (10, 21), 3)
-        pygame.draw.circle(s, S.Color.WHITE, (14, 11), 6, 3)
-        return s
     raise KeyError(name)
 
 
@@ -162,6 +155,8 @@ class Renderer:
         """
         surf.fill(S.Color.BG)
         self.draw_stars(surf, game.stars)
+        if game.sounds.muted:
+            self.text(surf, "已静音 (N)", S.FontSize.SMALL, S.Screen.WIDTH - 12, 52, S.Color.GRAY, "topright")
         if game.state == State.TITLE:
             self.draw_title(surf, game)
             return
@@ -328,7 +323,7 @@ class Renderer:
                 pygame.draw.circle(surf, S.Color.BG, (x, y + 16), 2)
 
     def draw_hud(self, surf, game):
-        """绘制顶部信息：生命、得分、最高分和火力等级。
+        """绘制顶部信息：生命、经验、得分、最高分和火力等级，以及升级提示。
 
         输入：
             surf: 要画到的画布（pygame.Surface）
@@ -338,6 +333,12 @@ class Renderer:
         self.text(surf, str(game.score.total), S.FontSize.LARGE, S.Screen.WIDTH // 2, 6, S.Color.WHITE, "midtop")
         for i in range(game.player.lives):
             surf.blit(image("heart"), (12 + i * 26, 14))
+        pygame.draw.rect(surf, (60, 65, 85), (12, 42, 154, 6))
+        pygame.draw.rect(surf, S.Color.CYAN, (12, 42, round(154 * game.player.xp_ratio), 6))
+        if game.notice_time > 0 and game.state != State.OVER:
+            # 限制横坐标，避免贴边时文字出界
+            x = min(max(game.player.x, 60), S.Screen.WIDTH - 60)
+            self.text(surf, game.notice, S.FontSize.NORMAL, x, max(game.player.y - 50, 90), S.Color.GREEN)
         best = f"最高 {max(game.score.best, game.score.total)}" if game.score.level.ranked else "练习"
         self.text(surf, best, S.FontSize.SMALL, S.Screen.WIDTH - 12, 8, S.Color.YELLOW, "topright")
         self.text(surf, f"火力 {game.player.power}/{S.Player.MAX_POWER}", S.FontSize.SMALL, S.Screen.WIDTH - 12, 30, S.Color.GREEN, "topright")
@@ -361,7 +362,7 @@ class Renderer:
         cx, cy = S.Screen.WIDTH // 2, S.Screen.HEIGHT // 2
         self.draw_veil(surf)
         self.text(surf, "暂停", S.FontSize.TITLE, cx, cy - 30)
-        self.text(surf, "P 继续    R 重开    M 返回标题    Esc 退出", S.FontSize.NORMAL, cx, cy + 40, S.Color.GRAY)
+        self.text(surf, "P 继续   R 重开   M 返回标题   N 静音   Esc 退出", S.FontSize.NORMAL, cx, cy + 40, S.Color.GRAY)
 
     def draw_over(self, surf, game):
         """绘制游戏结束界面：得分、最高分和操作提示。
